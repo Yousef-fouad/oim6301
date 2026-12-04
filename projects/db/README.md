@@ -95,3 +95,5 @@ One rule that the database cannot enforce with a simple constraint is preventing
 4. Reviewing the AI-Generated ERD
 
 I checked the relationship between MEMBERS and PORTFOLIOS in the ERD. I wanted to make sure each portfolio belongs to one member, while a member can own multiple portfolios or none. The diagram correctly represents this relationship and follows the business rules.
+
+Another rule our current database constraints do not enforce is that every trade must have a closing price for its asset on the transaction date. Question 7 checks this rule using a LEFT JOIN, while Question 8 checks for overselling using cumulative holdings.
