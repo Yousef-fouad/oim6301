@@ -45,7 +45,7 @@ def _(database, duckdb, mo):
                 first_name VARCHAR NOT NULL,
                 last_name VARCHAR NOT NULL,
                 school_email VARCHAR NOT NULL UNIQUE,
-                class_year INTEGER,
+                class_year INTEGER NOT NULL,
                 join_date DATE NOT NULL
             )
         """)
