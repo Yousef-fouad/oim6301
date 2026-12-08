@@ -722,6 +722,10 @@ def _(mo):
     ### What One Row Means
 
     One row in the final Question 2 result represents one club member, the number of portfolios they own, and the total value of investments purchased across those portfolios.
+
+    ### Note on Commit Timing
+
+    My first commit for this section ("db: prediction") only saved the heading and the chosen question; it did not yet contain a prediction. I wrote the 347-row prediction, ran the query, and recorded the match result together in a later commit ("db: finalize answers, strengthen verification, and organize notebooks"). So while the number above is genuinely what I predicted beforehand on paper, Git history does not show it being committed before the query was run and the answer was seen.
     """)
     return
 
