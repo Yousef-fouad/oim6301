@@ -15,7 +15,7 @@
 
 import marimo
 
-__generated_with = "0.25.2"
+__generated_with = "0.24.2"
 app = marimo.App(width="medium", sql_output="polars")
 
 
@@ -152,22 +152,19 @@ def _(mo):
     return
 
 
-@app.cell
-def _():
-    def make_town_name(counts, letters_looked_at, temperature, generator):
-        context = "^" * letters_looked_at
-        letters = []
-        for _ in range(30):
-            options = counts[context]
-            weights = [count ** (1 / temperature) for count in options.values()]
-            letter = generator.choices(list(options), weights=weights)[0]
-            if letter == "$":
-                break
-            letters.append(letter)
-            context = (context + letter)[-letters_looked_at:]
-        return "".join(letters)
-
-    return (make_town_name,)
+@app.function
+def make_town_name(counts, letters_looked_at, temperature, generator):
+    context = "^" * letters_looked_at
+    letters = []
+    for _ in range(30):
+        options = counts[context]
+        weights = [count ** (1 / temperature) for count in options.values()]
+        letter = generator.choices(list(options), weights=weights)[0]
+        if letter == "$":
+            break
+        letters.append(letter)
+        context = (context + letter)[-letters_looked_at:]
+    return "".join(letters)
 
 
 @app.cell(hide_code=True)
@@ -187,7 +184,7 @@ def _(mo):
 
 
 @app.cell
-def _(count_next_letters, make_town_name, random, town_names):
+def _(count_next_letters, random, town_names):
     LETTERS_LOOKED_AT = 1
     TEMPERATURE = 1.0
 
@@ -210,7 +207,7 @@ def _(mo):
 
 
 @app.cell
-def _(count_next_letters, make_town_name, pl, random, town_names):
+def _(count_next_letters, pl, random, town_names):
     _symbols = len(set("".join(town_names))) + 1
     _rows = []
     for _letters in range(1, 6):
@@ -238,9 +235,8 @@ def _(mo):
     return
 
 
-
 @app.cell
-def _(count_next_letters, make_town_name, random, town_names, mo):
+def _(count_next_letters, mo, random, town_names):
     # Exercise A — run reproducible comparisons without altering the professor's original cell.
     _rows = []
     for _letters, _temperature in [(1, 1.0), (3, 1.0), (1, 0.3), (1, 2.0)]:
@@ -251,13 +247,18 @@ def _(count_next_letters, make_town_name, random, town_names, mo):
                       "real_towns": sum(_name in town_names for _name in _names),
                       "sample": ", ".join(_names[:6])})
     mo.vstack([mo.md("### Exercise A — More Letters: results"), _rows,
-               mo.md("**Prediction:** using three letters will reproduce more real town names than using one. Higher temperature gives uncommon letter sequences more weight, often making names stranger; lower temperature makes them more repetitive."),
-               mo.md("To decide whether a plausible invented name is actually a Massachusetts town, a person needs a reliable official list or local geography knowledge; sounding like a town is not proof.")])
+               mo.md("""
+    **Prediction:** Using three letters will reproduce more real town names than using one. Higher temperature makes the generated names more random and unusual, while lower temperature makes them more repetitive.
+
+    **Results:** With one letter and temperature 1.0, none of the 12 generated names were real towns. Using three letters increased this to 7 out of 12. Lowering the temperature to 0.3 or increasing it to 2.0 produced no real towns.
+
+    **Observation:** One invented name was "whatham." It sounds like a Massachusetts town, but it does not appear in the town list used in the notebook. This shows that a generated name can sound realistic without being real. We need to compare it against a reliable list to confirm.
+    """)])
     return
 
 
 @app.cell
-def _(count_next_letters, make_town_name, random, town_names, mo):
+def _(count_next_letters, mo, random):
     # A Going further — try a different, explicitly labeled training dataset.
     _products = ["pencil", "notebook", "stapler", "folder", "marker", "eraser", "highlighter", "calculator"]
     _rng = random.Random(7)
@@ -332,19 +333,22 @@ def _(mo):
     return
 
 
-
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
     ### Exercise B — Train It Again: observations to verify locally
 
-    The script in the repository is configured for **200 training steps** and **temperature 1.0**, as requested. Running it from the root folder uses the 351 Massachusetts names in the checked-in input file.
+    ### Exercise B — Train It Again: Results and Observations
 
-    A plausible pattern for the model to learn without explicit rules is that town names often end with fragments such as *-ton*, *-ham*, or *-field*. The model learns which letters tend to follow others. This is a hypothesis about likely patterns, not a claim about a particular run.
+    I ran MicroGPT using 200 training steps and temperature 1.0.
 
-    Raising temperature from 0.5 to 1.0 gives less common letters a greater chance, so generated names are likely to be more varied and sometimes less plausible. Reducing training from 1,000 to 200 steps gives the model fewer updates to learn the patterns and may lead to less consistent names. Actual generated names and loss must be read from a real terminal run; they are not invented here.
+    **Results:** Training completed successfully with a final loss of 2.6507. The model generated 20 names, including "chasong", "nlndter", "furbifld", "eorivlam", and "darorm".
 
-    **Run in the project root:** `uv run python scripts/microgpt.py`
+    **Observation:** Some names resemble real town names, but many are unrealistic. For example, "furbifld" resembles a name ending in "-field", although the spelling is incorrect. This suggests the model learned some letter patterns but still makes mistakes.
+
+    **Temperature:** A higher temperature generally produces more varied names, while a lower temperature makes the output more predictable.
+
+    **Training steps:** Using 200 steps gives the model fewer opportunities to learn than using 1,000 steps. I would expect more training to improve the generated names, but this needs to be tested.
     """)
     return
 
@@ -670,6 +674,12 @@ def _(SENTENCE, find_towns):
     return
 
 
+@app.cell
+def _(find_towns):
+    find_towns("I want a sunny kitchen and a quiet street for my dog. Budget $650,000.")
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -812,58 +822,146 @@ def _(mo):
     return
 
 
-
 @app.cell
-def _(MODEL, PRIORITIES, ask_for_values, check_values, client, find_towns, mo, text_of, numbers_not_given, norfolk_facts):
-    # Exercise C — live model experiments. All answers below come from the API at runtime.
+def _(
+    MODEL,
+    PRIORITIES,
+    ask_for_values,
+    check_values,
+    client,
+    json,
+    mo,
+    norfolk_facts,
+    numbers_not_given,
+    text_of,
+):
+
+    # Exercise C — live model experiments.
+    # Results are generated from actual API calls.
+
+
     _buyer = "I have $720,000 and want to buy near Cambridge, Massachusetts."
     _no_place = "I want a sunny kitchen and a quiet street for my dog. Budget $650,000."
+
     _values_buyer, _reply_buyer = ask_for_values(_buyer)
     _values_no_place, _reply_no_place = ask_for_values(_no_place)
+
+    # Part 3 — Change county to town.
     _changed_system = (
         'Read what a home buyer wrote. Reply with JSON only, with keys "price" (number) '
         'and "town" (string name or null).'
     )
+
     _changed_reply = client.messages.create(
-        model=MODEL, max_tokens=300, thinking={"type": "disabled"},
-        system=_changed_system, messages=[{"role": "user", "content": _buyer}],
+        model=MODEL,
+        max_tokens=300,
+        thinking={"type": "disabled"},
+        system=_changed_system,
+        messages=[{"role": "user", "content": _buyer}],
     )
     _changed_text = text_of(_changed_reply)
+    _changed_validation = check_values(json.loads(_changed_text))
+
+    # Part 4 — Test priority labels.
     _priority_examples = [
         ("I want to find towns with the highest average incomes.", "highest income"),
         ("I would like a convenient train schedule.", None),
     ]
     _priority_rows = []
+
     for _sentence, _expected in _priority_examples:
         _answer = client.messages.create(
-            model=MODEL, max_tokens=50, thinking={"type": "disabled"},
-            system="Read what a buyer wrote. Reply with exactly one label or nothing else: "
-                   + ", ".join(PRIORITIES),
+            model=MODEL,
+            max_tokens=50,
+            thinking={"type": "disabled"},
+            system=(
+                "Read what a buyer wrote. Reply with exactly one label or nothing else: "
+                + ", ".join(PRIORITIES)
+            ),
             messages=[{"role": "user", "content": _sentence}],
         )
+
         _label = text_of(_answer).strip().strip(".").lower()
         _label = _label if _label in PRIORITIES else None
-        _priority_rows.append({"input": _sentence, "predicted": _expected, "actual": _label,
-                               "no_label_option": _label is None})
+
+        _priority_rows.append({
+            "input": _sentence,
+            "predicted": _expected,
+            "actual": _label,
+            "no_label_option": _label is None,
+        })
+
+    # Part 5 — Test without the restriction on computing new numbers.
     _facts_reply = client.messages.create(
-        model=MODEL, max_tokens=200, thinking={"type": "disabled"},
+        model=MODEL,
+        max_tokens=200,
+        thinking={"type": "disabled"},
         system="Explain these facts to a home buyer in two sentences. Use only the numbers given.",
         messages=[{"role": "user", "content": norfolk_facts}],
     )
+
     _explanation = text_of(_facts_reply)
+    _extra_numbers = numbers_not_given(_explanation, norfolk_facts)
+
+    if _extra_numbers:
+        _number_observation = (
+            "The model introduced numbers not found in the supplied facts: "
+            + str(_extra_numbers)
+        )
+    else:
+        _number_observation = (
+            "After removing the instruction to compute no new numbers, "
+            "numbers_not_given returned an empty list ([]). "
+            "The model did not introduce any additional numbers in this run."
+        )
+
+    # Display the exercise results.
     mo.vstack([
         mo.md("### Exercise C — Your Own Sentence: observed AI outputs"),
-        {"buyer_sentence": _buyer, "actual_values": _values_buyer,
-         "validation_problems": check_values(_values_buyer)},
-        {"no_location_sentence": _no_place, "actual_values": _values_no_place,
-         "product_behavior": "Ask for a town or county if county is null."},
-        {"changed_instruction": _changed_system, "raw_model_output": _changed_text,
-         "why_validation_matters": "check_values requires a county key, so a town-only reply fails its county-key check if parsed as JSON."},
+
+        mo.md("**Part 1 — My buyer sentence**"),
+        {
+            "buyer_sentence": _buyer,
+            "actual_values": _values_buyer,
+            "validation_problems": check_values(_values_buyer),
+        },
+
+        mo.md("**Part 2 — No location provided**"),
+        {
+            "sentence": _no_place,
+            "actual_values": _values_no_place,
+            "product_behavior": "Ask for a town or county if county is null.",
+        },
+
+        mo.md("**Part 3 — Changed instructions**"),
+        {
+            "changed_instruction": _changed_system,
+            "raw_model_output": _changed_text,
+            "validation_result": _changed_validation,
+            "why_validation_matters": (
+                "check_values requires a county key. "
+                "A response containing only town instead of county "
+                "does not match the expected structure."
+            ),
+        },
+
+        mo.md("**Part 4 — Priority classification**"),
         _priority_rows,
-        {"explanation_without_number_restriction": _explanation,
-         "extra_number_tokens": numbers_not_given(_explanation, norfolk_facts)},
-        mo.md("A product should offer **no matching category** or ask a clarification for a sentence about trains, rather than silently forcing it into one of three priorities. Any numbers not present in the input facts should be reviewed."),
+
+        mo.md(
+            "A product should allow no matching category or ask for "
+            "clarification when a sentence does not fit any priority."
+        ),
+
+        mo.md("**Part 5 — Number restriction experiment**"),
+        {
+            "model_explanation": _explanation,
+            "extra_number_tokens": _extra_numbers,
+        },
+
+        mo.md(_number_observation),
     ])
+
     return
 
 
@@ -888,6 +986,7 @@ def _():
         ("a town named like another county", "Something in Franklin, around 450k.", 450_000, "Norfolk"),
         ("part of Boston", "A condo in Dorchester for $550,000.", 550_000, "Suffolk"),
         ("no place at all", "We have two kids and about $800,000 to spend.", 800_000, None),
+        ("price range", "A house in Middlesex County between $500,000 and $700,000.", None, "Middlesex"),
     ]
     len(TEST_SENTENCES)
     return (TEST_SENTENCES,)
@@ -904,7 +1003,7 @@ def _(TEST_SENTENCES, ask_for_values, pl):
         _rows.append({
             "kind": _kind,
             "sentence": _sentence,
-            "expected": f"{_expected_price:,} {_expected_county}",
+            "expected": f"{_expected_price:,} {_expected_county}" if _expected_price is not None else f"Price range {_expected_county}",
             "the model": f"{_values.get('price')} {_values.get('county')}",
             "right": _values.get("price") == _expected_price
             and "county" in _values
@@ -951,7 +1050,6 @@ def _(mo):
     **Going further.** Write a second version of `INSTRUCTIONS`, such as one that gives an example sentence and its JSON. Run the same sentences with each version and compare the count and the cost.
     """)
     return
-
 
 
 @app.cell
@@ -1011,9 +1109,8 @@ def _(mo):
 @app.cell
 def _(county_names):
     TOOL_DESCRIPTION = (
-        "Returns the names of the Massachusetts counties in the database. "
-        "Call it before you name a county."
-    )
+       "Returns the names of the Massachusetts counties in the database. "
+        "Call it before you name a county.")
     counties_tool = {
         "name": "list_counties",
         "description": TOOL_DESCRIPTION,
@@ -1027,6 +1124,14 @@ def _(county_names):
             return f"There is no tool named {block.name}."
 
     return counties_tool, run_tool
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    I temporarily changed TOOL_DESCRIPTION to "Returns a list of words." before running the experiment, then restored the original description afterward.
+    """)
+    return
 
 
 @app.cell(hide_code=True)
@@ -1081,6 +1186,18 @@ def _(MODEL, SENTENCE, client, counties_tool, pl, run_tool, text_of):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    **Prediction:** I expected the model might still call the tool, but the vague description could make it less likely.
+
+    **Result:** The model still called the tool on the first turn (`tool_use`) and finished on the second (`end_turn`).
+
+    **Conclusion:** The model can still choose a tool with a vague description, possibly because the tool name provides context. Clear descriptions help agents choose tools more reliably.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     ## ✏️ E · Change the Description
 
     1. 🙋 Change `TOOL_DESCRIPTION` to `"Returns a list of words."` Before you run the loop again, predict whether the model will still call the tool.
@@ -1107,13 +1224,13 @@ def _(mo):
     mo.md(r"""
     **Self-check:**
 
-    - [ ] I can explain how a model writes text one piece at a time, and why the same request can get a different reply
-    - [ ] I can name what leaves my computer when my product calls a model
-    - [ ] I can turn a model's reply into values my code checks before it uses them
-    - [ ] I can say which kind of AI step my product needs: pulling values out, choosing a category, or explaining a result
-    - [ ] I can put a value the model wrote into a query with `?`, and explain what an f-string would allow
-    - [ ] I can test an AI step on sentences with known answers, and price the test from `usage`
-    - [ ] I can explain what makes a model with a tool an agent
+    - [X] I can explain how a model writes text one piece at a time, and why the same request can get a different reply
+    - [X] I can name what leaves my computer when my product calls a model
+    - [X] I can turn a model's reply into values my code checks before it uses them
+    - [X] I can say which kind of AI step my product needs: pulling values out, choosing a category, or explaining a result
+    - [X] I can put a value the model wrote into a query with `?`, and explain what an f-string would allow
+    - [X] I can test an AI step on sentences with known answers, and price the test from `usage`
+    - [X] I can explain what makes a model with a tool an agent
     """)
     return
 

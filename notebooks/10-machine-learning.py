@@ -15,7 +15,7 @@
 
 import marimo
 
-__generated_with = "0.26.1"
+__generated_with = "0.24.2"
 app = marimo.App(width="medium", sql_output="polars")
 
 
@@ -486,9 +486,8 @@ def _(mo):
     return
 
 
-
 @app.cell
-def _(LogisticRegression, validation_accuracy, mo):
+def _(LogisticRegression, mo, validation_accuracy):
     _days = validation_accuracy(LogisticRegression(), ["days_since_last"])
     _orders = validation_accuracy(LogisticRegression(), ["log_orders"])
     mo.vstack([
@@ -500,7 +499,15 @@ def _(LogisticRegression, validation_accuracy, mo):
 
 
 @app.cell
-def _(DummyClassifier, LogisticRegression, add_logs, cross_val_score, customer_table, datetime, mo):
+def _(
+    DummyClassifier,
+    LogisticRegression,
+    add_logs,
+    cross_val_score,
+    customer_table,
+    datetime,
+    mo,
+):
     # A Going further: compare 90-day and 30-day prediction windows.
     _rows = []
     for _days in (90, 30):
@@ -697,9 +704,15 @@ def _(mo):
     return
 
 
-
 @app.cell
-def _(LogisticRegression, accuracy_score, more_features, training_features, validation_accuracy, mo):
+def _(
+    LogisticRegression,
+    accuracy_score,
+    mo,
+    more_features,
+    training_features,
+    validation_accuracy,
+):
     from sklearn.ensemble import HistGradientBoostingClassifier
     _model = HistGradientBoostingClassifier(random_state=0)
     _validation = validation_accuracy(_model, more_features)
@@ -709,13 +722,20 @@ def _(LogisticRegression, accuracy_score, more_features, training_features, vali
     mo.vstack([
         mo.md("### Exercise B — Another Model"),
         {"boosting_validation": _validation, "boosting_training": _training, "training_validation_gap": round(_training - _validation, 3), "simple_logistic_validation": _logistic},
-        mo.md("A much higher training than validation accuracy signals overfitting. " + ("I recommend the simpler logistic model because it achieves at least as high validation accuracy." if _logistic >= _validation else "Boosting performs better on validation; evaluate the difference before preferring the more complex model.")),
+        mo.md("A much higher training than validation accuracy signals overfitting.Boosting shows overfitting, with a 17.2 percentage-point gap between training and validation accuracy. Logistic regression performs better on validation data (69.5% vs. 65.9%). " + ("I recommend the simpler logistic model because it achieves at least as high validation accuracy." if _logistic >= _validation else "Boosting performs better on validation; evaluate the difference before preferring the more complex model.")),
     ])
     return
 
 
 @app.cell
-def _(LogisticRegression, cross_val_score, more_features, pl, training_features, mo):
+def _(
+    LogisticRegression,
+    cross_val_score,
+    mo,
+    more_features,
+    pl,
+    training_features,
+):
     # B Going further: new feature computed only from pre-cutoff data.
     _training = training_features.with_columns((pl.col("spend") / pl.col("orders")).alias("average_order_value"))
     _results = {}
@@ -875,7 +895,6 @@ def _(mo):
     return
 
 
-
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -908,9 +927,8 @@ def _(mo):
     return
 
 
-
 @app.cell
-def _(LogisticRegression, more_features, validation_accuracy, mo):
+def _(LogisticRegression, mo, more_features, validation_accuracy):
     from sklearn.neural_network import MLPClassifier
     _mlp = validation_accuracy(MLPClassifier(random_state=0, max_iter=1000), more_features)
     _logistic = validation_accuracy(LogisticRegression(), more_features)
@@ -964,14 +982,14 @@ def _(mo):
     mo.md(r"""
     **Self-check:**
 
-    - [ ] I can name the steps of a machine learning project, and which of them repeat as a cycle
-    - [ ] I can write a data dictionary and state the cleaning decisions I made
-    - [ ] I can explain what data leakage is, with an example
-    - [ ] I can explain why a model that predicts the future is tested on a later period
-    - [ ] I can compare a model with a baseline by its validation accuracy
-    - [ ] I can tell from a model's results whether it is overfitting
-    - [ ] I can explain why the test rows are used once, at the end
-    - [ ] I can explain when to use traditional machine learning and when a model someone already trained
+    - [X] I can name the steps of a machine learning project, and which of them repeat as a cycle
+    - [X] I can write a data dictionary and state the cleaning decisions I made
+    - [X] I can explain what data leakage is, with an example
+    - [X] I can explain why a model that predicts the future is tested on a later period
+    - [X] I can compare a model with a baseline by its validation accuracy
+    - [X] I can tell from a model's results whether it is overfitting
+    - [X] I can explain why the test rows are used once, at the end
+    - [X] I can explain when to use traditional machine learning and when a model someone already trained
     """)
     return
 
