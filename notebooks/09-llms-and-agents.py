@@ -238,6 +238,37 @@ def _(mo):
     return
 
 
+
+@app.cell
+def _(count_next_letters, make_town_name, random, town_names, mo):
+    # Exercise A — run reproducible comparisons without altering the professor's original cell.
+    _rows = []
+    for _letters, _temperature in [(1, 1.0), (3, 1.0), (1, 0.3), (1, 2.0)]:
+        _rng = random.Random(7)
+        _counts = count_next_letters(town_names, _letters)
+        _names = [make_town_name(_counts, _letters, _temperature, _rng) for _ in range(12)]
+        _rows.append({"letters": _letters, "temperature": _temperature,
+                      "real_towns": sum(_name in town_names for _name in _names),
+                      "sample": ", ".join(_names[:6])})
+    mo.vstack([mo.md("### Exercise A — More Letters: results"), _rows,
+               mo.md("**Prediction:** using three letters will reproduce more real town names than using one. Higher temperature gives uncommon letter sequences more weight, often making names stranger; lower temperature makes them more repetitive."),
+               mo.md("To decide whether a plausible invented name is actually a Massachusetts town, a person needs a reliable official list or local geography knowledge; sounding like a town is not proof.")])
+    return
+
+
+@app.cell
+def _(count_next_letters, make_town_name, random, town_names, mo):
+    # A Going further — try a different, explicitly labeled training dataset.
+    _products = ["pencil", "notebook", "stapler", "folder", "marker", "eraser", "highlighter", "calculator"]
+    _rng = random.Random(7)
+    _counts = count_next_letters(_products, 2)
+    _samples = [make_town_name(_counts, 2, 1.0, _rng) for _ in range(12)]
+    mo.vstack([mo.md("### Exercise A — Going further: stationery product names"),
+               {"training_names": _products, "generated_names": _samples},
+               mo.md("This small list illustrates how a letter model learns repeated fragments, not the meaning of a product.")])
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -297,6 +328,23 @@ def _(mo):
     A real LLM is this program at a much larger size: pieces of words in place of letters, billions of numbers in place of 4,192, and much of the text people have published in place of 351 names. Training it this way gives a model that continues documents. A second stage of training, on conversations that people wrote and rated, makes it answer questions the way ChatGPT does.
 
     **Going further.** Read Karpathy's post, then ask your agent to explain the `gpt` function line by line.
+    """)
+    return
+
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### Exercise B — Train It Again: observations to verify locally
+
+    The script in the repository is configured for **200 training steps** and **temperature 1.0**, as requested. Running it from the root folder uses the 351 Massachusetts names in the checked-in input file.
+
+    A plausible pattern for the model to learn without explicit rules is that town names often end with fragments such as *-ton*, *-ham*, or *-field*. The model learns which letters tend to follow others. This is a hypothesis about likely patterns, not a claim about a particular run.
+
+    Raising temperature from 0.5 to 1.0 gives less common letters a greater chance, so generated names are likely to be more varied and sometimes less plausible. Reducing training from 1,000 to 200 steps gives the model fewer updates to learn the patterns and may lead to less consistent names. Actual generated names and loss must be read from a real terminal run; they are not invented here.
+
+    **Run in the project root:** `uv run python scripts/microgpt.py`
     """)
     return
 
@@ -764,6 +812,61 @@ def _(mo):
     return
 
 
+
+@app.cell
+def _(MODEL, PRIORITIES, ask_for_values, check_values, client, find_towns, mo, text_of, numbers_not_given, norfolk_facts):
+    # Exercise C — live model experiments. All answers below come from the API at runtime.
+    _buyer = "I have $720,000 and want to buy near Cambridge, Massachusetts."
+    _no_place = "I want a sunny kitchen and a quiet street for my dog. Budget $650,000."
+    _values_buyer, _reply_buyer = ask_for_values(_buyer)
+    _values_no_place, _reply_no_place = ask_for_values(_no_place)
+    _changed_system = (
+        'Read what a home buyer wrote. Reply with JSON only, with keys "price" (number) '
+        'and "town" (string name or null).'
+    )
+    _changed_reply = client.messages.create(
+        model=MODEL, max_tokens=300, thinking={"type": "disabled"},
+        system=_changed_system, messages=[{"role": "user", "content": _buyer}],
+    )
+    _changed_text = text_of(_changed_reply)
+    _priority_examples = [
+        ("I want to find towns with the highest average incomes.", "highest income"),
+        ("I would like a convenient train schedule.", None),
+    ]
+    _priority_rows = []
+    for _sentence, _expected in _priority_examples:
+        _answer = client.messages.create(
+            model=MODEL, max_tokens=50, thinking={"type": "disabled"},
+            system="Read what a buyer wrote. Reply with exactly one label or nothing else: "
+                   + ", ".join(PRIORITIES),
+            messages=[{"role": "user", "content": _sentence}],
+        )
+        _label = text_of(_answer).strip().strip(".").lower()
+        _label = _label if _label in PRIORITIES else None
+        _priority_rows.append({"input": _sentence, "predicted": _expected, "actual": _label,
+                               "no_label_option": _label is None})
+    _facts_reply = client.messages.create(
+        model=MODEL, max_tokens=200, thinking={"type": "disabled"},
+        system="Explain these facts to a home buyer in two sentences. Use only the numbers given.",
+        messages=[{"role": "user", "content": norfolk_facts}],
+    )
+    _explanation = text_of(_facts_reply)
+    mo.vstack([
+        mo.md("### Exercise C — Your Own Sentence: observed AI outputs"),
+        {"buyer_sentence": _buyer, "actual_values": _values_buyer,
+         "validation_problems": check_values(_values_buyer)},
+        {"no_location_sentence": _no_place, "actual_values": _values_no_place,
+         "product_behavior": "Ask for a town or county if county is null."},
+        {"changed_instruction": _changed_system, "raw_model_output": _changed_text,
+         "why_validation_matters": "check_values requires a county key, so a town-only reply fails its county-key check if parsed as JSON."},
+        _priority_rows,
+        {"explanation_without_number_restriction": _explanation,
+         "extra_number_tokens": numbers_not_given(_explanation, norfolk_facts)},
+        mo.md("A product should offer **no matching category** or ask a clarification for a sentence about trains, rather than silently forcing it into one of three priorities. Any numbers not present in the input facts should be reviewed."),
+    ])
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -847,6 +950,47 @@ def _(mo):
 
     **Going further.** Write a second version of `INSTRUCTIONS`, such as one that gives an example sentence and its JSON. Run the same sentences with each version and compare the count and the cost.
     """)
+    return
+
+
+
+@app.cell
+def _(MODEL, ask_for_values, client, mo, text_of):
+    # Exercise D — new test kind, with expected answer written before asking the model.
+    _new_case = ("price range", "I can spend $450,000 to $550,000 in Worcester County.", None, "Worcester")
+    _values, _reply = ask_for_values(_new_case[1])
+    _correct = _values.get("county") == _new_case[3] and _values.get("price") == _new_case[2]
+    _usage = _reply.usage
+    _input_tokens = _usage.input_tokens + (_usage.cache_read_input_tokens or 0)
+    _output_tokens = _usage.output_tokens
+    _cost_one = _input_tokens * 0.60 / 1_000_000 + _output_tokens * 2.40 / 1_000_000
+    # Optional different instruction wording: an example of the expected JSON.
+    _example_system = (
+        'Read a home buyer sentence. Return only JSON with keys "price" and "county". '
+        'For instance, "Our budget is 500000 in Norfolk County" becomes '
+        '{"price":500000,"county":"Norfolk"}. If the price is a range, use the midpoint.'
+    )
+    _alternate = client.messages.create(
+        model=MODEL, max_tokens=300, thinking={"type": "disabled"},
+        system=_example_system, messages=[{"role": "user", "content": _new_case[1]}],
+    )
+    _alternate_in = _alternate.usage.input_tokens + (_alternate.usage.cache_read_input_tokens or 0)
+    _alternate_out = _alternate.usage.output_tokens
+    _alternate_cost = _alternate_in * 0.60 / 1_000_000 + _alternate_out * 2.40 / 1_000_000
+    mo.vstack([
+        mo.md("### Exercise D — A new price-range test and its cost"),
+        {"kind": _new_case[0], "sentence": _new_case[1],
+         "expected_price": _new_case[2], "expected_county": _new_case[3],
+         "actual_values": _values, "expected_match": _correct},
+        mo.md("The expected price is intentionally **undefined** because the original instructions do not say whether a range means the low end, midpoint or high end. A product should define the policy or ask the buyer before using a single price."),
+        {"input_tokens": _input_tokens, "output_tokens": _output_tokens,
+         "estimated_max_cost_one_request_usd": round(_cost_one, 8),
+         "1000_users_daily_for_30_days_usd": round(_cost_one * 1000 * 30, 4)},
+        {"alternative_instruction_model_reply": text_of(_alternate),
+         "alternative_estimated_max_cost_usd": round(_alternate_cost, 8),
+         "original_count_for_this_new_test": int(_correct)},
+        mo.md("Costs use the notebook's stated upper-bound token rates, not a live billing quote. The original instruction and the example-enhanced instruction are tested on the same sentence."),
+    ])
     return
 
 
