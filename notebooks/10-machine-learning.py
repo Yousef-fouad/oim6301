@@ -523,6 +523,16 @@ def _(
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    ### What changes with a shorter window?
+
+    Order history alone scored 68.5% versus 63.4% for recency. With both features, the 90-day model scored 69.5% against a 50.6% baseline. At 30 days it scored 77.6% against 72.4%. Fewer customers returned within 30 days (27.6% versus 49.4%), so predicting no return became easier. The model's advantage shrank from 18.9 to 5.2 percentage points.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     # 6. Refine
 
     **More features.** The next cell adds the rest of RFM, the spending, and the two other features: how long the customer has been buying, and whether they are in the UK.
@@ -749,6 +759,16 @@ def _(
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    ### Does average order value help?
+
+    Dividing pre-cutoff spending by orders raised validation accuracy from 69.5% to 69.8%. That gain of 0.3 percentage points is small enough to check on another time period before adding the feature. The simpler logistic model remains a reasonable choice over boosting at 65.9%.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     # 7. The Test
 
     The cycle is done and the model is chosen, so now we measure it on the test customers, once: the table on 1 September, a quarter the model has never seen. This is the number to report. If we changed the model because of it, the test customers would become part of the choosing, and the number would no longer estimate how the model does on a new quarter. In the words of scikit-learn's [Common pitfalls and recommended practices](https://scikit-learn.org/stable/common_pitfalls.html), "test data should never be used to make choices about the model".
@@ -911,6 +931,37 @@ def _(mo):
     return
 
 
+@app.cell
+def _(mo):
+    import csv as _csv
+    from pathlib import Path as _Path
+
+    _file = mo.notebook_dir().parents[1] / "investment-club-dashboard" / "db" / "data" / "company_financials.csv"
+    _summary = "The dashboard CSV is unavailable here. The saved audit below uses the local SEC snapshot."
+    if _file.is_file():
+        _annual = {}
+        with _file.open(encoding="utf-8-sig", newline="") as _source:
+            for _row in _csv.DictReader(_source):
+                _key = (_row["asset_id"], int(_row["fiscal_year"]))
+                _annual[_key] = _row
+        _pairs = 0
+        _eligible = 0
+        for _asset, _year in _annual:
+            _current = _annual[(_asset, _year)]
+            _next = _annual.get((_asset, _year + 1))
+            if _next is not None:
+                _pairs += 1
+                # ISO dates sort in calendar order. Both inputs must be public before the forecast year ends.
+                _available = max(_current["revenue_filing_date"], _current["net_income_filing_date"])
+                if _available < _next["period_end"]:
+                    _eligible += 1
+        _summary = {"company-years": len(_annual), "no following year": len(_annual) - _pairs,
+                    "late filings": _pairs - _eligible, "usable pairs": _eligible}
+    mo.vstack([mo.md("### Going further — Filing dates and forecast eligibility"), _summary,
+               mo.md("The local snapshot has 30 company-years. Five lack a following year. For all 25 remaining pairs, the recorded filings arrived after the next fiscal year ended. Using those versions would give the model information unavailable at the forecast date. With zero eligible pairs, neither a baseline nor a model can be tested. Earlier filings as originally published and more years would make a chronological test possible.")])
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -934,6 +985,16 @@ def _(LogisticRegression, mo, more_features, validation_accuracy):
     _logistic = validation_accuracy(LogisticRegression(), more_features)
     mo.vstack([mo.md("### Going further — MLP versus logistic regression"),
                {"MLP_validation": _mlp, "logistic_validation": _logistic}])
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### Neural network comparison
+
+    On the same features and validation folds, logistic regression scored 69.5% and the neural network scored 67.9%. Logistic regression led by 1.6 percentage points and its coefficients are easier to explain. This comparison covers one network configuration.
+    """)
     return
 
 

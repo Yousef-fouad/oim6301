@@ -356,6 +356,40 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    ### MicroGPT comparison and code walkthrough
+
+    The earlier runs used the same 351 towns and random seed. Each produced 20 names and started at a loss of 3.1188.
+
+    | Steps | Temperature | Final loss | Examples |
+    |---|---|---|---|
+    | 1,000 | 0.5 | 2.9837 | bongham, bratham, neston, wentham |
+    | 1,000 | 1.0 | 2.9837 | deatham, pewock, easthbrkfilesher, a |
+    | 200 | 1.0 | 2.6507 | chasong, nlndter, furbifld, darorm |
+
+    These runs resolve the earlier open question. At 0.5, five names ended in *-ham*. At 1.0, only *deatham* did. Temperature changes sampling after training, so the two 1,000-step losses match. At 200 steps no name ended in *-ham* or *-ton*. A single final loss measures one name and cannot establish which model generalizes better.
+
+    **Going further — How `gpt` scores the next letter.** This walkthrough follows [Karpathy's explanation](https://karpathy.github.io/2026/02/12/microgpt/) and the local `scripts/microgpt.py`.
+
+    | Line | What happens |
+    |---|---|
+    | 108 | The function takes the token, its position and two lists that remember earlier tokens. |
+    | 109–112 | 109 looks up the letter's numbers. 110 looks up its position's numbers. 111 adds matching entries. 112 rescales the result. |
+    | 114–117 | 114 loops over layers. 115 marks the attention step. 116 saves the input for later addition. 117 rescales it. |
+    | 118–120 | 118 creates a query describing what to look for. 119 creates a key to match against queries. 120 creates the information a match can supply. |
+    | 121–123 | 121 stores the key. 122 stores the value. 123 starts an empty list for the combined results. |
+    | 124–128 | 124 visits each attention head. 125 finds its starting index. 126 takes its part of the query. 127 and 128 take the same part of every stored key and value. |
+    | 129–132 | 129 scores how closely each key matches the query and scales the scores. 130 turns scores into weights summing to one. 131 takes a weighted average of values. 132 appends that head's output. |
+    | 133–134 | 133 mixes the heads' results. 134 adds the saved input so the original information can pass through. |
+    | 135–138 | 135 marks the small neural network. 136 saves its input. 137 rescales it. 138 expands it into more features. |
+    | 139–141 | 139 replaces negative values with zero. 140 returns to the original width. 141 adds the saved input again. |
+    | 143–144 | 143 produces a score for every possible next token. 144 returns those scores. The sampling code later picks a token. |
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     > **Advanced**
     >
     > microgpt prints `num params: 4192` when it starts. Each token is one of 27: the 24 letters in the town names, the space, the hyphen and the marker for the start and end of a name. The model keeps 16 numbers for each token, and the parameters are its tables of numbers added together:
@@ -968,6 +1002,68 @@ def _(
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    ### Buyer experiment findings
+
+    The saved Cambridge reply gave Middlesex, the correct county. The location-free reply gave `null` (Python `None`), so the product should ask where to search. Switching to `town` returned Cambridge, and `check_values` reported “the reply has no county key.”
+
+    The income sentence matched the predicted *highest income* label. The train sentence had no accepted label after validation. The number check flagged `5,920` in the saved run, so that figure needs checking against the source before display.
+
+    **Going further.** A separate live request returned price 720000, county Middlesex and 3 bedrooms with no validation problems. Zero represents a studio and null means unknown. The check below accepts those values and rejects missing keys, negative counts, fractions, booleans and text.
+    """)
+    return
+
+
+@app.cell
+def _(check_values, mo):
+    def check_bedrooms(values):
+        if not isinstance(values, dict):
+            return ["Expected a JSON object."]
+        problems = check_values(values)
+        rooms = values.get("bedrooms")
+        if "bedrooms" not in values:
+            problems.append("Missing bedrooms key.")
+        elif rooms is not None and (type(rooms) is not int or rooms < 0):
+            problems.append("Use a nonnegative whole number or null for bedrooms.")
+        return problems
+
+    _checks = []
+    for _rooms in [3, 0, None, -1, 2.5, True, "three"]:
+        _case = {"price": 720000, "county": "Middlesex", "bedrooms": _rooms}
+        _checks.append({"bedrooms": repr(_rooms), "problems": check_bedrooms(_case)})
+    _checks.append({"bedrooms": "missing", "problems": check_bedrooms({"price": 720000, "county": "Middlesex"})})
+    mo.vstack([mo.md("### Going further — Bedroom checks"), _checks])
+    return (check_bedrooms,)
+
+
+@app.cell
+def _(mo):
+    bedroom_button = mo.ui.run_button(label="Run one bedroom request")
+    bedroom_button
+    return (bedroom_button,)
+
+
+@app.cell
+def _(MODEL, bedroom_button, check_bedrooms, client, json, mo, text_of):
+    mo.stop(not bedroom_button.value)
+    _reply = client.messages.create(
+        model=MODEL, max_tokens=150, thinking={"type": "disabled"},
+        system="Return only JSON with price in dollars, county without County, and bedrooms as a whole number. Use null for unknown values.",
+        messages=[{"role": "user", "content": "A three-bedroom home in Cambridge, MA for $720,000."}],
+    )
+    _raw = text_of(_reply).strip().removeprefix("```json").removesuffix("```")
+    try:
+        _values = json.loads(_raw)
+        _problems = check_bedrooms(_values)
+    except json.JSONDecodeError:
+        _values = _raw
+        _problems = ["Invalid JSON."]
+    mo.vstack([_values, _problems])
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     # 4. Testing the AI Step
 
     One sentence that works tells you little. A test set is a list of sentences with the answer written next to each one before the model sees them. Run them all, and count how many come back right. When you change the instructions or the model, run the same list again and compare the count. Testing a model this way is called an **eval**.
@@ -1055,7 +1151,8 @@ def _(mo):
 @app.cell
 def _(MODEL, ask_for_values, client, mo, text_of):
     # Exercise D — new test kind, with expected answer written before asking the model.
-    _new_case = ("price range", "I can spend $450,000 to $550,000 in Worcester County.", None, "Worcester")
+    _new_case = ("price range", "I'm looking for a house in Worcester County with a budget between $450,000 and $550,000.", None, "Worcester")
+    ("price range", "I can spend $450,000 to $550,000 in Worcester County.", None, "Worcester")
     _values, _reply = ask_for_values(_new_case[1])
     _correct = _values.get("county") == _new_case[3] and _values.get("price") == _new_case[2]
     _usage = _reply.usage
@@ -1089,6 +1186,85 @@ def _(MODEL, ask_for_values, client, mo, text_of):
          "original_count_for_this_new_test": int(_correct)},
         mo.md("Costs use the notebook's stated upper-bound token rates, not a live billing quote. The original instruction and the example-enhanced instruction are tested on the same sentence."),
     ])
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### Exercise D — Results and Reflection
+
+    In my earlier seven-sentence evaluation, the model correctly answered 6 out of 7 cases.
+
+    For my new test, I entered a budget range of $450,000 to $550,000 in Worcester County. The model correctly identified Worcester County but returned $500,000 as the price. I expected `None` because the original instructions do not specify how to handle price ranges.
+
+    I would not consider this a fully correct answer for my product. The model selected the midpoint without asking the buyer. The product should clarify which price to use before calculating property taxes.
+
+    The estimated maximum cost of this request was $0.0001098. If 1,000 users made one request daily for 30 days, the estimated monthly cost would be $3.294.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### Going further — Eight matching buyer cases
+
+    The original run combines the seven saved tests with the separate Worcester request. Both prompts were scored against the same eight expected answers. The new example shows how to handle a range without choosing a price for the buyer.
+
+    | Prompt | Correct | Input tokens | Output tokens | Maximum cost (USD) |
+    |---|---|---|---|---|
+    | Original | 6/8 | 849 | 129 | 0.0008190 |
+    | With range example | 7/8 | 1,089 | 106 | 0.0009078 |
+
+    The example fixed Worcester by returning a null price. Both runs placed the town of Franklin in Franklin County instead of Norfolk. The example cost an extra USD 0.0000888 across eight requests. This small comparison cannot establish a lasting improvement. The button repeats only the new requests.
+    """)
+    return
+
+
+@app.cell
+def _(mo):
+    comparison_button = mo.ui.run_button(label="Run the example prompt on eight cases")
+    comparison_button
+    return (comparison_button,)
+
+
+@app.cell
+def _(MODEL, TEST_SENTENCES, client, comparison_button, county_names, json, mo, text_of):
+    mo.stop(not comparison_button.value)
+    # Reuse the original run's seven cases plus the separate Worcester request.
+    _cases = list(TEST_SENTENCES)
+    _cases.append(("Worcester range", "I'm looking for a house in Worcester County with a budget between $450,000 and $550,000.", None, "Worcester"))
+    _prompt = (
+        "Read what a home buyer wrote. Reply with JSON only, with two keys: "
+        '"price", the price of the house in dollars as a number, and '
+        '"county", one of these Massachusetts counties: ' + ", ".join(county_names)
+        + ", or null if the buyer names no place in Massachusetts."
+        + ' Example: "Between $300,000 and $400,000 in Essex County" gives {"price":null,"county":"Essex"}.'
+    )
+    _rows = []
+    _correct = 0
+    _inputs = 0
+    _outputs = 0
+    for _kind, _sentence, _price, _county in _cases:
+        _reply = client.messages.create(
+            model=MODEL, max_tokens=300, thinking={"type": "disabled"},
+            system=_prompt, messages=[{"role": "user", "content": _sentence}],
+        )
+        _inputs += _reply.usage.input_tokens + (_reply.usage.cache_read_input_tokens or 0)
+        _outputs += _reply.usage.output_tokens
+        _raw = text_of(_reply).strip().removeprefix("```json").removesuffix("```")
+        try:
+            _answer = json.loads(_raw)
+        except json.JSONDecodeError:
+            _answer = None
+        _right = _answer == {"price": _price, "county": _county}
+        if _right:
+            _correct += 1
+        _rows.append({"case": _kind, "reply": _raw, "correct": _right})
+    _cost = (_inputs * 0.60 + _outputs * 2.40) / 1_000_000
+    mo.vstack([_rows, {"correct": _correct, "cases": len(_cases), "input": _inputs,
+                       "output": _outputs, "maximum USD": round(_cost, 8)}])
     return
 
 
@@ -1205,6 +1381,79 @@ def _(mo):
 
     **Going further.** Add a second tool, `towns_in`, that takes a county and returns its towns, so that a sentence naming only a town can be answered from the database.
     """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### Going further — County tool results
+
+    A separate verification used a copy of `list_counties` with the description “Returns a list of words.” and the original Boston sentence. The model requested the tool on turn one and returned price 800000 and county Middlesex on turn two. The tool name may have helped it choose even with little guidance. “Close to Boston” leaves the county ambiguous.
+
+    In the two-tool test, the agent called `towns_in` for Hampshire, found Amherst and answered Hampshire. Checking every county independently returned the same single match. An unknown county returned an empty list.
+    """)
+    return
+
+
+@app.cell
+def _(ask, county_names, mo):
+    def towns_in(county):
+        if county not in county_names:
+            return []
+        return ask("SELECT name FROM towns WHERE county = ? ORDER BY name", [county])["name"].to_list()
+
+    towns_tool = {
+        "name": "towns_in",
+        "description": "Return all Massachusetts towns in the requested county.",
+        "input_schema": {"type": "object", "properties": {"county": {"type": "string", "enum": county_names}},
+                         "required": ["county"]},
+    }
+    _matches = []
+    for _county in county_names:
+        if "Amherst" in towns_in(_county):
+            _matches.append(_county)
+    mo.vstack([mo.md("### Going further — Locate Amherst by county"),
+               {"matching counties": _matches, "unknown county": towns_in("Unknown")}])
+    return towns_in, towns_tool
+
+
+@app.cell
+def _(mo):
+    town_button = mo.ui.run_button(label="Test the two county tools with Amherst")
+    town_button
+    return (town_button,)
+
+
+@app.cell
+def _(MODEL, client, counties_tool, mo, run_tool, text_of, town_button, towns_in, towns_tool):
+    mo.stop(not town_button.value)
+    _messages = [{"role": "user", "content": "Which Massachusetts county contains Amherst?"}]
+    _trace = []
+    _answer = "No final answer within four turns."
+    for _turn in range(4):
+        _reply = client.messages.create(
+            model=MODEL, max_tokens=200, thinking={"type": "disabled"},
+            system="Verify Amherst using towns_in before answering. Reply with the county name only.",
+            tools=[counties_tool, towns_tool], messages=_messages,
+        )
+        if _reply.stop_reason != "tool_use":
+            _answer = text_of(_reply)
+            break
+        _results = []
+        for _block in _reply.content:
+            if _block.type == "tool_use":
+                if _block.name == "towns_in":
+                    _towns = towns_in(_block.input.get("county"))
+                    _result = ", ".join(_towns) or "No towns found."
+                    _trace.append({"county": _block.input.get("county"), "found Amherst": "Amherst" in _towns})
+                else:
+                    _result = run_tool(_block)
+                    _trace.append({"tool": _block.name})
+                _results.append({"type": "tool_result", "tool_use_id": _block.id, "content": _result})
+        _messages.append({"role": "assistant", "content": _reply.content})
+        _messages.append({"role": "user", "content": _results})
+    mo.vstack([_trace, _answer])
     return
 
 
