@@ -486,6 +486,33 @@ def _(mo):
     return
 
 
+
+@app.cell
+def _(LogisticRegression, validation_accuracy, mo):
+    _days = validation_accuracy(LogisticRegression(), ["days_since_last"])
+    _orders = validation_accuracy(LogisticRegression(), ["log_orders"])
+    mo.vstack([
+        mo.md("### Exercise A — Each Feature Alone"),
+        {"days_since_last": _days, "log_orders": _orders},
+        mo.md("The stronger feature is " + ("days_since_last" if _days > _orders else "log_orders" if _orders > _days else "neither; they tie") + ", based on its validation accuracy."),
+    ])
+    return
+
+
+@app.cell
+def _(DummyClassifier, LogisticRegression, add_logs, cross_val_score, customer_table, datetime, mo):
+    # A Going further: compare 90-day and 30-day prediction windows.
+    _rows = []
+    for _days in (90, 30):
+        _training = add_logs(customer_table(datetime.datetime(2011, 6, 1), days=_days))
+        for _name, _model in (("baseline", DummyClassifier()), ("logistic", LogisticRegression())):
+            _scores = cross_val_score(_model, _training.select(["days_since_last", "log_orders"]), _training["bought_again"], cv=5, scoring="accuracy")
+            _rows.append({"window_days": _days, "model": _name, "validation_accuracy": round(float(_scores.mean()), 3), "positive_share": round(float(_training["bought_again"].mean()), 3)})
+    mo.vstack([mo.md("### Exercise A — Going further: shorter target horizon"), _rows,
+               mo.md("A 30-day window changes which customers count as returning. This changes the positive class, baseline and potentially the model's accuracy; compare the results shown above.")])
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -670,6 +697,35 @@ def _(mo):
     return
 
 
+
+@app.cell
+def _(LogisticRegression, accuracy_score, more_features, training_features, validation_accuracy, mo):
+    from sklearn.ensemble import HistGradientBoostingClassifier
+    _model = HistGradientBoostingClassifier(random_state=0)
+    _validation = validation_accuracy(_model, more_features)
+    _model.fit(training_features.select(more_features), training_features["bought_again"])
+    _training = round(float(accuracy_score(training_features["bought_again"], _model.predict(training_features.select(more_features)))), 3)
+    _logistic = validation_accuracy(LogisticRegression(), ["days_since_last", "log_orders"])
+    mo.vstack([
+        mo.md("### Exercise B — Another Model"),
+        {"boosting_validation": _validation, "boosting_training": _training, "training_validation_gap": round(_training - _validation, 3), "simple_logistic_validation": _logistic},
+        mo.md("A much higher training than validation accuracy signals overfitting. " + ("I recommend the simpler logistic model because it achieves at least as high validation accuracy." if _logistic >= _validation else "Boosting performs better on validation; evaluate the difference before preferring the more complex model.")),
+    ])
+    return
+
+
+@app.cell
+def _(LogisticRegression, cross_val_score, more_features, pl, training_features, mo):
+    # B Going further: new feature computed only from pre-cutoff data.
+    _training = training_features.with_columns((pl.col("spend") / pl.col("orders")).alias("average_order_value"))
+    _results = {}
+    for _name, _cols in [("original", more_features), ("new_average_order_value", more_features + ["average_order_value"])]:
+        _scores = cross_val_score(LogisticRegression(max_iter=1000), _training.select(_cols), _training["bought_again"], cv=5, scoring="accuracy")
+        _results[_name] = round(float(_scores.mean()), 3)
+    mo.vstack([mo.md("### Exercise B — Going further: average order value"), _results, mo.md("The new feature helps only if its validation accuracy exceeds the original result.")])
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -819,6 +875,23 @@ def _(mo):
     return
 
 
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### Exercise C — My Investment Club product
+
+    **Prediction:** Whether a company's net profit margin increases in the next fiscal year (yes/no). Each company-year with a known following fiscal year is a labeled row. Inputs could include revenue, net income, net profit margin, and historical changes available at the forecast cutoff.
+
+    **Limitation:** My current SEC dataset has only five companies and six years (30 rows). The latest year has no known next-year outcome, and the older years provide too few labeled examples for a reliable predictive model. Filing publication dates also matter to prevent data leakage.
+
+    **Baseline:** Always predict the majority outcome in the training years. **Testing:** Train on earlier years, validate on later years, and reserve the latest year with a known outcome as an untouched test set. Compare accuracy against the baseline before displaying a prediction to a user.
+
+    **Going further:** The additional model should be added only after gathering enough labeled history for reliable out-of-time validation; no fictitious predictions or evaluation results are presented.
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -832,6 +905,17 @@ def _(mo):
 
     **Going further.** scikit-learn has a small neural network, `MLPClassifier`. Compute its validation accuracy on `more_features` and compare it with the logistic regression's.
     """)
+    return
+
+
+
+@app.cell
+def _(LogisticRegression, more_features, validation_accuracy, mo):
+    from sklearn.neural_network import MLPClassifier
+    _mlp = validation_accuracy(MLPClassifier(random_state=0, max_iter=1000), more_features)
+    _logistic = validation_accuracy(LogisticRegression(), more_features)
+    mo.vstack([mo.md("### Going further — MLP versus logistic regression"),
+               {"MLP_validation": _mlp, "logistic_validation": _logistic}])
     return
 
 
